@@ -175,6 +175,31 @@ fun FaceCapturePipelineScreen(
     var overlayActive by remember { mutableStateOf(FloatingOverlayService.isRunning) }
     val scope = rememberCoroutineScope()
 
+    val toggleOverlay: () -> Unit = {
+        if (overlayActive) {
+            FloatingOverlayService.stop(context)
+            overlayActive = false
+        } else if (Settings.canDrawOverlays(context)) {
+            if (!faceTracker.isTracking()) {
+                faceTracker.start()
+                isTracking.value = true
+            }
+            FloatingOverlayService.start(context)
+            overlayActive = true
+        } else {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            context.startActivity(intent)
+            Toast.makeText(
+                context,
+                "Autorize 'Exibir sobre outros apps' e volte para ativar o overlay.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     val importModelLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
@@ -261,56 +286,33 @@ fun FaceCapturePipelineScreen(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 shape = RoundedCornerShape(20.dp),
                 shadowElevation = 6.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Live2D Vtuber Studio", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = currentModel?.name?.let { "Modelo: $it" } ?: "Nenhum modelo carregado",
+                            text = currentModel?.name?.let { "Avatar • $it" } ?: "Importe ou escolha um avatar",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Button(
-                        onClick = {
-                            if (overlayActive) {
-                                FloatingOverlayService.stop(context)
-                                overlayActive = false
-                            } else if (Settings.canDrawOverlays(context)) {
-                                if (!faceTracker.isTracking()) {
-                                    faceTracker.start()
-                                    isTracking.value = true
-                                }
-                                FloatingOverlayService.start(context)
-                                overlayActive = true
-                            } else {
-                                val intent = Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                                context.startActivity(intent)
-                                Toast.makeText(
-                                    context,
-                                    "Permita a sobreposição e toque novamente em Ativar overlay.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (overlayActive)
-                                MaterialTheme.colorScheme.error
-                            else
-                                MaterialTheme.colorScheme.primary
-                        )
+                    Surface(
+                        color = if (isTracking.value) Color(0xFF287A55) else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(50)
                     ) {
-                        Text(if (overlayActive) "Desativar overlay" else "Ativar overlay")
+                        Text(
+                            if (isTracking.value) "AO VIVO" else "PAUSADO",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isTracking.value) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -440,6 +442,8 @@ fun FaceCapturePipelineScreen(
             ) {
                 ControlPanel(
                     isTracking = isTracking.value,
+                    overlayActive = overlayActive,
+                    onToggleOverlay = toggleOverlay,
                     showDebug = showDebug,
                     showCameraPreview = showCameraPreview,
                     currentModelName = currentModel?.name ?: "Loading...",
@@ -775,6 +779,8 @@ fun PoseIndicator(
 @Composable
 fun ControlPanel(
     isTracking: Boolean,
+    overlayActive: Boolean,
+    onToggleOverlay: () -> Unit,
     showDebug: Boolean,
     showCameraPreview: Boolean,
     currentModelName: String,
@@ -815,6 +821,38 @@ fun ControlPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            HorizontalDivider()
+            Text("OVERLAY", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Sobrepor outros aplicativos", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (overlayActive) "Avatar em tela cheia, com fundo transparente."
+                            else "Mostra somente o avatar por cima de outros apps.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = overlayActive,
+                        onCheckedChange = { onToggleOverlay() }
+                    )
+                }
+            }
+
+            HorizontalDivider()
+            Text("RASTREAMENTO", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
             Button(
                 onClick = onToggleTracking,
                 modifier = Modifier.fillMaxWidth().height(50.dp),
