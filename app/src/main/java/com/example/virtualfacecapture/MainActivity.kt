@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -42,6 +43,8 @@ import com.example.commondata.ARKitBlendShapes
 import com.facecapture.sdk.PipelineFaceTracker
 import com.live2d.facecapture.SimpleEyeExtractor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     
@@ -169,7 +172,40 @@ fun FaceCapturePipelineScreen(
     var isCalibrating by remember { mutableStateOf(false) }  // 校准状态
     var showControlPanel by rememberSaveable { mutableStateOf(true) }  // 侧边控制面板显示状态
     val scope = rememberCoroutineScope()
-    
+
+    val importModelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (e: Exception) {
+                Log.w("FaceCapturePipeline", "Could not persist folder permission", e)
+            }
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    modelManager.importModelFromTree(treeUri)
+                }
+                if (imported == null) {
+                    Toast.makeText(context, "Pasta inválida: não encontrei um arquivo .model3.json ou .model.json.", Toast.LENGTH_LONG).show()
+                } else {
+                    availableModels = modelManager.getAvailableModels()
+                    modelManager.loadModel(imported) { success ->
+                        if (success) {
+                            currentModel = imported
+                            Toast.makeText(context, "Modelo ${imported.name} importado!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Modelo importado, mas não foi possível carregá-lo.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Camera preview view reference
     var cameraPreviewView by remember { mutableStateOf<CameraPreviewView?>(null) }
     
@@ -391,6 +427,9 @@ fun FaceCapturePipelineScreen(
                     },
                     onSelectModel = {
                         showModelSelector = true
+                    },
+                    onImportModel = {
+                        importModelLauncher.launch(null)
                     },
                         onResetBaseline = {
                             Log.i("FaceCapturePipeline", "Resetting adaptive baseline...")
@@ -706,6 +745,7 @@ fun ControlPanel(
     onToggleDebug: () -> Unit,
     onToggleCameraPreview: () -> Unit,
     onSelectModel: () -> Unit,
+    onImportModel: () -> Unit,
     onResetBaseline: () -> Unit,
     onToggleBlinkCurve: () -> Unit,
     onBlinkSpeedChange: (Float) -> Unit,
@@ -783,6 +823,15 @@ fun ControlPanel(
                     )
                 ) {
                     Text("Select Model")
+                }
+            }
+
+            // Import a complete Live2D model folder
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(onClick = onImportModel) {
+                    Text("Import Live2D Model")
                 }
             }
 
