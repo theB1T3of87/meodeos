@@ -2,8 +2,11 @@ package com.example.virtualfacecapture
 
 import android.content.Context
 import android.util.Log
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import com.live2d.demo.JniBridgeJava
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Live2D 模型管理器
@@ -64,7 +67,22 @@ class Live2DModelManager(private val context: Context) {
                 }
             }
             
-            availableModels = models
+            val importedRoot = File(modelsLocalPath, "Imported")
+            if (importedRoot.exists()) {
+                importedRoot.listFiles()?.filter { it.isDirectory }?.forEach { importedDir ->
+                    val modelJson = findModelJson(importedDir)
+                    if (modelJson != null) {
+                        models.add(ModelInfo(
+                            name = importedDir.name,
+                            assetPath = "",
+                            localPath = modelJson.parentFile?.absolutePath ?: importedDir.absolutePath,
+                            jsonFileName = modelJson.name
+                        ))
+                    }
+                }
+            }
+
+            availableModels = models.distinctBy { it.name }
             Log.i(TAG, "Total ${availableModels.size} valid models found")
             onComplete(availableModels)
             
@@ -118,6 +136,73 @@ class Live2DModelManager(private val context: Context) {
         }
     }
     
+
+    fun importModelFromTree(treeUri: Uri): ModelInfo? {
+        return try {
+            val sourceRoot = DocumentFile.fromTreeUri(context, treeUri) ?: return null
+            if (!sourceRoot.isDirectory) return null
+
+            val importedRoot = File(modelsLocalPath, "Imported")
+            if (!importedRoot.exists() && !importedRoot.mkdirs()) return null
+
+            val safeName = (sourceRoot.name ?: "Live2DModel")
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "Live2DModel" }
+            var targetDir = File(importedRoot, safeName)
+            if (targetDir.exists()) targetDir = File(importedRoot, "${safeName}_${System.currentTimeMillis()}")
+            if (!targetDir.mkdirs()) return null
+
+            copyDocumentTree(sourceRoot, targetDir)
+            val modelJson = findModelJson(targetDir)
+            if (modelJson == null) {
+                FileUtils.deleteDirectory(targetDir)
+                Log.w(TAG, "Selected folder has no model3/model JSON")
+                return null
+            }
+
+            val info = ModelInfo(
+                name = targetDir.name,
+                assetPath = "",
+                localPath = modelJson.parentFile?.absolutePath ?: targetDir.absolutePath,
+                jsonFileName = modelJson.name
+            )
+            availableModels = (availableModels + info).distinctBy { it.name }
+            Log.i(TAG, "Imported model ${info.name}")
+            info
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to import model folder", e)
+            null
+        }
+    }
+
+    private fun copyDocumentTree(source: DocumentFile, destination: File) {
+        if (!destination.exists() && !destination.mkdirs()) {
+            throw IllegalStateException("Cannot create destination: $destination")
+        }
+        source.listFiles().forEach { child ->
+            val childName = child.name ?: return@forEach
+            val output = File(destination, childName)
+            if (child.isDirectory) {
+                copyDocumentTree(child, output)
+            } else {
+                context.contentResolver.openInputStream(child.uri)?.use { input ->
+                    FileOutputStream(output).use { outputStream -> input.copyTo(outputStream) }
+                } ?: throw IllegalStateException("Cannot read selected file")
+            }
+        }
+    }
+
+    private fun findModelJson(directory: File): File? {
+        directory.listFiles()?.forEach { file ->
+            if (file.isFile && (file.name.endsWith(".model3.json") || file.name.endsWith(".model.json"))) return file
+        }
+        directory.listFiles()?.filter { it.isDirectory }?.forEach { child ->
+            val found = findModelJson(child)
+            if (found != null) return found
+        }
+        return null
+    }
+
     /**
      * 加载指定模型到 Live2D
      * @param model 模型信息
@@ -169,7 +254,10 @@ class Live2DModelManager(private val context: Context) {
             return
         }
         
-        val firstModel = availableModels.find { it.name == "zzzz" } ?: return
+        val firstModel = availableModels.firstOrNull() ?: run {
+            onComplete(false)
+            return
+        }
         Log.i(TAG, "Loading first available model: ${firstModel.name}")
         loadModel(firstModel, onComplete)
     }
