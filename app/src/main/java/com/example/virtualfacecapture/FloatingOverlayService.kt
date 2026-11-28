@@ -117,6 +117,9 @@ class FloatingOverlayService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            // Android 12+ limits pass-through touches from untrusted overlays
+            // to windows with <= 0.8 combined obscuring opacity.
+            alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.8f else 1.0f
         }
 
         return try {
