@@ -53,6 +53,13 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // SAFETY GUARD: moving the Activity GLSurfaceView into this window destroys
+        // its EGL surface and can leave the native Cubism renderer blank. Do not attach.
+        Log.w(TAG, "Overlay disabled pending independent renderer and verified touch pass-through")
+        stopSelf()
+        return START_NOT_STICKY
+
+        /*
         if (!android.provider.Settings.canDrawOverlays(this)) {
             Log.w(TAG, "Overlay permission is missing")
             stopSelf()
@@ -66,6 +73,7 @@ class FloatingOverlayService : Service() {
         }
 
         return START_STICKY
+        */
     }
 
     private fun startAsForeground() {
