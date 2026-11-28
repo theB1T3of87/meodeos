@@ -37,6 +37,13 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.18.1"
 
+      - name: Restore MNN header dependency
+        run: |
+          mkdir -p ThirdParty
+          if [ ! -d ThirdParty/MNN/include/MNN ]; then
+            git clone --depth 1 https://github.com/alibaba/MNN.git ThirdParty/MNN
+          fi
+
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
