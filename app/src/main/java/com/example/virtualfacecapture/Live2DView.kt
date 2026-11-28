@@ -72,6 +72,7 @@ fun Live2DView(
                 Log.i("Live2DView", "GLSurfaceView created with OpenGL ES 2.0")
                 
                 glSurfaceView = this
+                Live2DViewRegistry.register(this)
                 
                 // Initialize on render thread
                 queueEvent {
