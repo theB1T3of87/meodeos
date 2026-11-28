@@ -66,6 +66,11 @@ fun Live2DView(
             // Create GLSurfaceView
             GLSurfaceView(context).apply {
                 setEGLContextClientVersion(2)
+                // RGBA EGL config + translucent holder lets the app and system overlay
+                // show only the Live2D pixels; the native renderer clears alpha to 0.
+                setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+                holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+                setZOrderMediaOverlay(true)
                 setRenderer(GLRenderer())
                 renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
                 
