@@ -175,29 +175,16 @@ fun FaceCapturePipelineScreen(
     var overlayActive by remember { mutableStateOf(FloatingOverlayService.isRunning) }
     val scope = rememberCoroutineScope()
 
+    // SAFETY: reparenting GLSurfaceView destroys its EGL surface. Keep overlay
+    // disabled until a separate lifecycle-safe renderer and touch pass-through are implemented.
     val toggleOverlay: () -> Unit = {
-        if (overlayActive) {
-            FloatingOverlayService.stop(context)
-            overlayActive = false
-        } else if (Settings.canDrawOverlays(context)) {
-            if (!faceTracker.isTracking()) {
-                faceTracker.start()
-                isTracking.value = true
-            }
-            FloatingOverlayService.start(context)
-            overlayActive = true
-        } else {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            )
-            context.startActivity(intent)
-            Toast.makeText(
-                context,
-                "Autorize 'Exibir sobre outros apps' e volte para ativar o overlay.",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        overlayActive = false
+        FloatingOverlayService.stop(context)
+        Toast.makeText(
+            context,
+            "Overlay temporariamente desativado: estamos corrigindo a renderização e os toques.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     val importModelLauncher = rememberLauncherForActivityResult(
