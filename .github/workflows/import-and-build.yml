@@ -1,0 +1,66 @@
+name: Import face-tracking base and build debug APK
+
+on:
+  push:
+    paths:
+      - ".github/workflows/import-and-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout destination repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Clone Apache-licensed face tracking project
+        run: |
+          git clone --depth 1 https://github.com/Voine/VirtualFaceCapture-MNN.git /tmp/VirtualFaceCapture-MNN
+          rsync -a --delete --exclude='.git' --exclude='.github/workflows/import-and-build.yml' /tmp/VirtualFaceCapture-MNN/ ./
+          mkdir -p .github/workflows
+          cat > THIRD_PARTY_NOTICES.md <<'EOF'
+          # Third-party notices
+
+          ## VirtualFaceCapture-MNN
+          Source: https://github.com/Voine/VirtualFaceCapture-MNN
+          License: Apache License 2.0
+          The upstream LICENSE file is included in this repository.
+          This project is imported as the initial face-tracking and Live2D application base.
+          EOF
+
+      - name: Commit imported project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Import VirtualFaceCapture-MNN face-tracking base"
+            git push
+          fi
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Live2D-Vtuber-Studio-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
