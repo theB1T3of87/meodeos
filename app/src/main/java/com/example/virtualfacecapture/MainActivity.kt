@@ -162,7 +162,7 @@ fun FaceCapturePipelineScreen(
     var currentBlendShapes by remember { mutableStateOf<ARKitBlendShapes?>(null) }
     var currentHeadPose by remember { mutableStateOf(HeadPoseData()) }
     var currentVisualizationData by remember { mutableStateOf<FaceVisualizationData?>(null) }
-    var showDebug by remember { mutableStateOf(true) }
+    var showDebug by remember { mutableStateOf(false) }
     var showCameraPreview by remember { mutableStateOf(false) }
     var showModelSelector by remember { mutableStateOf(false) }
     var blinkCurveEnabled by remember { mutableStateOf(faceTracker.blinkCurveProcessor.isEnabled) }
@@ -170,7 +170,8 @@ fun FaceCapturePipelineScreen(
     var availableModels by remember { mutableStateOf<List<Live2DModelManager.ModelInfo>>(emptyList()) }
     var currentModel by remember { mutableStateOf<Live2DModelManager.ModelInfo?>(null) }
     var isCalibrating by remember { mutableStateOf(false) }  // 校准状态
-    var showControlPanel by rememberSaveable { mutableStateOf(true) }  // 侧边控制面板显示状态
+    var showControlPanel by rememberSaveable { mutableStateOf(true) }
+    var overlayActive by remember { mutableStateOf(FloatingOverlayService.isRunning) }
     val scope = rememberCoroutineScope()
 
     val importModelLauncher = rememberLauncherForActivityResult(
@@ -254,26 +255,63 @@ fun FaceCapturePipelineScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (!showCameraPreview) {
-            Button(
-                onClick = {
-                    if (Settings.canDrawOverlays(context)) {
-                        if (!faceTracker.isTracking()) {
-                            faceTracker.start()
-                            isTracking.value = true
-                        }
-                        FloatingOverlayService.start(context)
-                    } else {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                        Toast.makeText(context, "Autorize a sobreposição e toque novamente em Avatar flutuante.", Toast.LENGTH_LONG).show()
-                    }
-                },
-                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = 6.dp
             ) {
-                Text("Avatar flutuante")
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Live2D Vtuber Studio", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = currentModel?.name?.let { "Modelo: $it" } ?: "Nenhum modelo carregado",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (overlayActive) {
+                                FloatingOverlayService.stop(context)
+                                overlayActive = false
+                            } else if (Settings.canDrawOverlays(context)) {
+                                if (!faceTracker.isTracking()) {
+                                    faceTracker.start()
+                                    isTracking.value = true
+                                }
+                                FloatingOverlayService.start(context)
+                                overlayActive = true
+                            } else {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                context.startActivity(intent)
+                                Toast.makeText(
+                                    context,
+                                    "Permita a sobreposição e toque novamente em Ativar overlay.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (overlayActive)
+                                MaterialTheme.colorScheme.error
+                            else
+                                MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Text(if (overlayActive) "Desativar overlay" else "Ativar overlay")
+                    }
+                }
             }
         }
         // Main content: Live2D view or Camera Preview
@@ -751,153 +789,102 @@ fun ControlPanel(
     onBlinkSpeedChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
+
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .wrapContentHeight(),
+        modifier = modifier.fillMaxWidth().wrapContentHeight(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(
-            topStart = 12.dp,
-            topEnd = 12.dp,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp
-        ),
-        shadowElevation = 8.dp
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shadowElevation = 10.dp
     ) {
         Column(
             modifier = Modifier
-                .padding(16.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Current model display
+            Text("CONTROLES", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
+            Text("Seu avatar", style = MaterialTheme.typography.titleLarge)
             Text(
-                text = "Current: $currentModelName",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
+                text = if (currentModelName == "Loading...") "Carregando modelo..."
+                    else "Modelo atual: $currentModelName",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // Control buttons - first row
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Button(
+                onClick = onToggleTracking,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isTracking) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary
+                )
             ) {
-                Button(
-                    onClick = onToggleTracking,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isTracking)
-                            MaterialTheme.colorScheme.error
-                        else
-                            MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Text(if (isTracking) "Stop" else "Start")
-                }
+                Text(if (isTracking) "Parar rastreamento" else "Iniciar rastreamento")
+            }
 
-                Button(
-                    onClick = onToggleDebug
-                ) {
-                    Text(if (showDebug) "Hide Debug" else "Show Debug")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onSelectModel, modifier = Modifier.weight(1f)) {
+                    Text("Trocar modelo")
+                }
+                OutlinedButton(onClick = onImportModel, modifier = Modifier.weight(1f)) {
+                    Text("Importar modelo")
                 }
             }
 
-            // Control buttons - second row
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            OutlinedButton(
+                onClick = onToggleCameraPreview,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
-                    onClick = onToggleCameraPreview,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (showCameraPreview)
-                            MaterialTheme.colorScheme.tertiary
-                        else
-                            MaterialTheme.colorScheme.secondary
-                    )
-                ) {
-                    Text(if (showCameraPreview) "Show Live2D" else "Show Camera")
-                }
-
-                Button(
-                    onClick = onSelectModel,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary
-                    )
-                ) {
-                    Text("Select Model")
-                }
+                Text(if (showCameraPreview) "Voltar ao avatar" else "Visualizar câmera")
             }
 
-            // Import a complete Live2D model folder
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            HorizontalDivider()
+
+            TextButton(
+                onClick = { showAdvanced = !showAdvanced },
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Button(onClick = onImportModel) {
-                    Text("Import Live2D Model")
-                }
+                Text(if (showAdvanced) "Ocultar ajustes avançados ▲" else "Ajustes avançados ▼")
             }
 
-            // Control buttons - third row
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = onResetBaseline,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    )
+            if (showAdvanced) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Reset Baseline")
+                    OutlinedButton(onClick = onToggleDebug, modifier = Modifier.weight(1f)) {
+                        Text(if (showDebug) "Ocultar diagnóstico" else "Mostrar diagnóstico")
+                    }
+                    OutlinedButton(onClick = onResetBaseline, modifier = Modifier.weight(1f)) {
+                        Text("Recalibrar")
+                    }
                 }
 
-                // 眨眼曲线处理器开关
-                Button(
-                    onClick = onToggleBlinkCurve,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (blinkCurveEnabled)
-                            Color(0xFF4CAF50)  // Green when enabled
-                        else
-                            MaterialTheme.colorScheme.secondary
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(if (blinkCurveEnabled) "Blink Curve: ON" else "Blink Curve: OFF")
+                    Text("Ajuste de piscadas", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = blinkCurveEnabled, onCheckedChange = { onToggleBlinkCurve() })
                 }
-            }
 
-            // 眨眼速度滑块（仅在 Blink Curve 启用时显示）
-            if (blinkCurveEnabled) {
-                Column {
+                if (blinkCurveEnabled) {
                     Text(
-                        text = "Blink Speed: %.1fx (%.0fms)".format(
-                            blinkSpeedScale,
-                            230f * blinkSpeedScale
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "Velocidade: %.1fx".format(blinkSpeedScale),
+                        style = MaterialTheme.typography.bodySmall
                     )
                     Slider(
                         value = blinkSpeedScale,
                         onValueChange = onBlinkSpeedChange,
                         valueRange = 0.5f..3.0f,
                         steps = 9,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFF4CAF50),
-                            activeTrackColor = Color(0xFF4CAF50).copy(alpha = 0.8f),
-                            inactiveTrackColor = Color.Gray.copy(alpha = 0.3f)
-                        ),
                         modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = when {
-                            blinkSpeedScale < 0.8f -> "Fast blink"
-                            blinkSpeedScale > 1.5f -> "Slow & smooth"
-                            else -> "Normal speed"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = when {
-                            blinkSpeedScale < 0.8f -> Color.Cyan
-                            blinkSpeedScale > 1.5f -> Color(0xFF4CAF50)
-                            else -> Color.Gray
-                        }
                     )
                 }
             }
