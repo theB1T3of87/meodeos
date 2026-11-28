@@ -12,28 +12,24 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.app.NotificationCompat
-import kotlin.math.roundToInt
 
 /**
- * Floating host for the app's existing GLSurfaceView.
- * This service deliberately reuses the current view/native renderer rather
- * than creating a second Cubism renderer or importing Fox Girl's SDK.
+ * Full-screen, transparent, touch-through host for the existing Live2D surface.
+ * The avatar is the only visible content: no frame, toolbar, buttons or backdrop.
  */
 class FloatingOverlayService : Service() {
 
     companion object {
-        private const val TAG = "FloatingOverlay"
+        private const val TAG = "Live2DTransparentOverlay"
         private const val CHANNEL_ID = "live2d_overlay"
         private const val NOTIFICATION_ID = 871
-        @Volatile var isRunning: Boolean = false
+
+        @Volatile
+        var isRunning: Boolean = false
             private set
 
         fun start(context: android.content.Context) {
@@ -47,12 +43,7 @@ class FloatingOverlayService : Service() {
     }
 
     private lateinit var windowManager: WindowManager
-    private var overlayRoot: LinearLayout? = null
-    private var avatarHost: FrameLayout? = null
-    private var windowParams: WindowManager.LayoutParams? = null
-    private var avatarView: android.opengl.GLSurfaceView? = null
-    private var menuVisible = true
-    private var avatarScale = 1.0f
+    private var overlayRoot: FrameLayout? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -67,13 +58,13 @@ class FloatingOverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (overlayRoot == null) {
-            if (!attachAvatar()) {
-                Log.e(TAG, "No Live2D surface is available to move into the overlay")
-                stopSelf()
-                return START_NOT_STICKY
-            }
+
+        if (overlayRoot == null && !attachAvatar()) {
+            Log.e(TAG, "No Live2D surface is available")
+            stopSelf()
+            return START_NOT_STICKY
         }
+
         return START_STICKY
     }
 
@@ -81,7 +72,7 @@ class FloatingOverlayService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("Live2D Vtuber Studio")
-            .setContentText("Avatar flutuante ativo")
+            .setContentText("Avatar transparente ativo sobre outros aplicativos")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
@@ -99,146 +90,47 @@ class FloatingOverlayService : Service() {
 
     private fun attachAvatar(): Boolean {
         val surface = Live2DViewRegistry.moveToOverlay() ?: return false
-        avatarView = surface
-
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).roundToInt()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(210, 28, 22, 42))
-            elevation = dp(10).toFloat()
-        }
-
-        val header = TextView(this).apply {
-            text = "✦ Live2D  •  arraste para mover"
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            setBackgroundColor(Color.rgb(91, 62, 125))
-        }
-
-        val host = FrameLayout(this).apply {
+        val root = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
-        }
-        (surface.parent as? android.view.ViewGroup)?.removeView(surface)
-        host.addView(
-            surface,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                surface,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER
+                )
             )
-        )
-
-        val menu = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(5), dp(4), dp(5))
         }
-
-        val smaller = Button(this).apply {
-            text = "−"
-            setOnClickListener { resizeAvatar(0.85f) }
-        }
-        val larger = Button(this).apply {
-            text = "+"
-            setOnClickListener { resizeAvatar(1.15f) }
-        }
-        val hide = Button(this).apply {
-            text = "Ocultar menu"
-            setOnClickListener {
-                menuVisible = !menuVisible
-                menu.visibility = if (menuVisible) View.VISIBLE else View.GONE
-                text = if (menuVisible) "Ocultar menu" else "Menu"
-            }
-        }
-        val close = Button(this).apply {
-            text = "Fechar"
-            setOnClickListener { stopSelf() }
-        }
-        menu.addView(smaller)
-        menu.addView(larger)
-        menu.addView(hide)
-        menu.addView(close)
-
-        root.addView(header, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(42)
-        ))
-        root.addView(host, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(270)
-        ))
-        root.addView(menu, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
-        ))
 
         val params = WindowManager.LayoutParams(
-            dp(280),
-            dp(370),
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(16)
-            y = dp(120)
+            x = 0
+            y = 0
         }
-
-        header.setOnTouchListener(object : View.OnTouchListener {
-            private var startX = 0
-            private var startY = 0
-            private var touchX = 0f
-            private var touchY = 0f
-
-            override fun onTouch(view: View, event: MotionEvent): Boolean {
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        startX = params.x
-                        startY = params.y
-                        touchX = event.rawX
-                        touchY = event.rawY
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        params.x = startX + (event.rawX - touchX).toInt()
-                        params.y = startY + (event.rawY - touchY).toInt()
-                        windowManager.updateViewLayout(root, params)
-                        return true
-                    }
-                    MotionEvent.ACTION_UP -> return true
-                }
-                return false
-            }
-        })
 
         return try {
             windowManager.addView(root, params)
             overlayRoot = root
-            avatarHost = host
-            windowParams = params
             isRunning = true
+            Log.i(TAG, "Transparent full-screen avatar overlay attached")
             true
         } catch (error: Exception) {
-            Log.e(TAG, "Unable to add floating window", error)
-            (surface.parent as? android.view.ViewGroup)?.removeView(surface)
+            Log.e(TAG, "Unable to add transparent overlay window", error)
+            (surface.parent as? ViewGroup)?.removeView(surface)
             Live2DViewRegistry.restoreToActivity()
             false
         }
-    }
-
-    private fun resizeAvatar(factor: Float) {
-        val host = avatarHost ?: return
-        val params = windowParams ?: return
-        val density = resources.displayMetrics.density
-        avatarScale = (avatarScale * factor).coerceIn(0.65f, 1.6f)
-        params.width = (280 * density * avatarScale).roundToInt()
-        params.height = (370 * density * avatarScale).roundToInt()
-        val root = overlayRoot ?: return
-        windowManager.updateViewLayout(root, params)
-        host.scaleX = avatarScale
-        host.scaleY = avatarScale
-        host.requestLayout()
     }
 
     override fun onDestroy() {
@@ -249,14 +141,8 @@ class FloatingOverlayService : Service() {
                 Log.w(TAG, "Overlay window was already detached", error)
             }
         }
-        avatarView?.let { view ->
-            (view.parent as? android.view.ViewGroup)?.removeView(view)
-        }
-        Live2DViewRegistry.restoreToActivity()
         overlayRoot = null
-        avatarHost = null
-        avatarView = null
-        windowParams = null
+        Live2DViewRegistry.restoreToActivity()
         isRunning = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -266,10 +152,11 @@ class FloatingOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Avatar flutuante",
+                "Overlay transparente",
                 NotificationManager.IMPORTANCE_LOW
             )
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(channel)
         }
     }
 
