@@ -4,6 +4,9 @@
 
     <!-- Camera permission for face tracking -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
@@ -16,6 +19,11 @@
         android:roundIcon="@mipmap/ic_launcher_gpt"
         android:supportsRtl="true"
         android:theme="@style/Theme.Live2DFacePipeline">
+        <service
+            android:name=".FloatingOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
