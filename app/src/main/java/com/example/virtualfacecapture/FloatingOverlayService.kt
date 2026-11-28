@@ -234,7 +234,10 @@ class FloatingOverlayService : Service() {
         avatarScale = (avatarScale * factor).coerceIn(0.65f, 1.6f)
         params.width = (280 * density * avatarScale).roundToInt()
         params.height = (370 * density * avatarScale).roundToInt()
-        windowManager.updateViewLayout(overlayRoot, params)
+        val root = overlayRoot ?: return
+        windowManager.updateViewLayout(root, params)
+        host.scaleX = avatarScale
+        host.scaleY = avatarScale
         host.requestLayout()
     }
 
@@ -246,7 +249,9 @@ class FloatingOverlayService : Service() {
                 Log.w(TAG, "Overlay window was already detached", error)
             }
         }
-        (avatarView?.parent as? android.view.ViewGroup)?.removeView(avatarView)
+        avatarView?.let { view ->
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+        }
         Live2DViewRegistry.restoreToActivity()
         overlayRoot = null
         avatarHost = null
