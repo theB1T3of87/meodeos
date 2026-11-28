@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.content.ContextCompat
 import com.example.commondata.FaceVisualizationData
 import com.example.commondata.HeadPoseData
@@ -790,9 +791,10 @@ fun ControlPanel(
     modifier: Modifier = Modifier
 ) {
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
 
     Surface(
-        modifier = modifier.fillMaxWidth().wrapContentHeight(),
+        modifier = modifier.fillMaxWidth().heightIn(max = screenHeight * 0.65f),
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         shadowElevation = 10.dp
