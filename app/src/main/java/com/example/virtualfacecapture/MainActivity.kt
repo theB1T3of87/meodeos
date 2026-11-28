@@ -1,6 +1,10 @@
 package com.example.virtualfacecapture
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
@@ -29,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.example.commondata.FaceVisualizationData
 import com.example.commondata.HeadPoseData
@@ -107,14 +112,14 @@ class MainActivity : ComponentActivity() {
     
     override fun onResume() {
         super.onResume()
-        if (isTracking.value && faceTracker.isTracking()) {
+        if (isTracking.value && !faceTracker.isTracking() && !FloatingOverlayService.isRunning) {
             faceTracker.start()
         }
     }
     
     override fun onPause() {
         super.onPause()
-        if (faceTracker.isTracking()) {
+        if (faceTracker.isTracking() && !FloatingOverlayService.isRunning) {
             faceTracker.stop()
         }
     }
@@ -149,6 +154,7 @@ fun FaceCapturePipelineScreen(
     avatarAdapter: Live2DAvatarAdapter,
     isTracking: MutableState<Boolean>
 ) {
+    val context = LocalContext.current
     var fps by remember { mutableStateOf(0f) }
     var currentBlendShapes by remember { mutableStateOf<ARKitBlendShapes?>(null) }
     var currentHeadPose by remember { mutableStateOf(HeadPoseData()) }
@@ -211,6 +217,29 @@ fun FaceCapturePipelineScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        if (!showCameraPreview) {
+            Button(
+                onClick = {
+                    if (Settings.canDrawOverlays(context)) {
+                        if (!faceTracker.isTracking()) {
+                            faceTracker.start()
+                            isTracking.value = true
+                        }
+                        FloatingOverlayService.start(context)
+                    } else {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(intent)
+                        Toast.makeText(context, "Autorize a sobreposição e toque novamente em Avatar flutuante.", Toast.LENGTH_LONG).show()
+                    }
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            ) {
+                Text("Avatar flutuante")
+            }
+        }
         // Main content: Live2D view or Camera Preview
         if (showCameraPreview) {
             // Camera preview with landmarks overlay
